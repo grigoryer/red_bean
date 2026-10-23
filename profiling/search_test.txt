@@ -1,0 +1,20 @@
+Profiling chess engine 
+Fresh Start After implementation of basic Lazy SMP and NNUE
+
+
+Main test, search node count and speed, both on perft2 board kewipete
+Must use -O3 -inline -march=native
+
+Test 1. search 1000000 nodes
+Test 2. Search depth 15
+
+
+
+
+1. Baseline 1 thread 1024 g1 NNUE, 
+
+    1. info depth 11 time 475 
+    2. time 5289
+
+
+2. Staged Move Generation

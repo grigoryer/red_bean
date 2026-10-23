@@ -44,12 +44,12 @@ namespace Nnue
 {
     // input -> accumulator
     // [input][accumulator_weight]
-    extern std::array<std::array<int16_t, kAccumalatorSize>, kInputLayerSize> accum_weights;
-    extern std::array<int16_t, kAccumalatorSize> accum_biases;
+    extern const std::array<std::array<int16_t, kAccumalatorSize>, kInputLayerSize> accum_weights;
+    extern const std::array<int16_t, kAccumalatorSize> accum_biases;
 
     // accumulator -> output
-    extern std::array<int16_t, kAccumalatorSize> output_weights;
-    extern int32_t output_bias;
+    extern const std::array<int16_t, kAccumalatorSize> output_weights;
+    extern const int32_t output_bias;
 
     // Centipawns from the side to move's point of view.
     inline int Forward(const Accumulator& acc)
@@ -83,5 +83,4 @@ namespace Nnue
 
     // Rebuilds the accumulator from scratch: bias + every active feature. Defined in nnue.cpp.
     void InitAccumulator(Accumulator* accumulator, Board& board, Color stm);
-    bool InitNet();
 }

@@ -9,12 +9,6 @@
 
 int main() 
 {    
-    // init neural net
-    if (!Nnue::InitNet())
-    {
-        return 1;
-    }
-
     UCI engine{1};
     engine.Loop();
     return 0;

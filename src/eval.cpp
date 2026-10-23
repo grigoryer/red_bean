@@ -327,7 +327,7 @@ Score HandCraftedEvaluation(Board& board)
     {
         const int remaining = white_material + black_material;
         const int traded = std::clamp(kStartNonPawnMaterial - remaining, 0, kStartNonPawnMaterial);
-        score += (advantage * kTradeDownBonus * traded) / (kStartNonPawnMaterial * 100);
+        score += (advantage * kHungriness * traded) / (kStartNonPawnMaterial * 100);
     }
 
     score += board.GetCurStatus().cur_color_ == Color::kBlack ? -kTempoBonus : kTempoBonus; // tempo
@@ -339,11 +339,14 @@ namespace evaluation
 {
     Score Evaluate(Board& board, Color color)
     {
+        const bool advantage = BitCount(board.GetColorBB(Color::kWhite)) - BitCount(board.GetColorBB(Color::kBlack));
+
         if (color == Color::kWhite)
         {
-            return Nnue::Forward(board.acc.white_accumulator_);
+
+            return Nnue::Forward(board.acc.white_accumulator_) + (static_cast<int>(advantage) * kHungriness);
         }
 
-        return Nnue::Forward(board.acc.black_accumulator_);
+        return Nnue::Forward(board.acc.black_accumulator_) + (static_cast<int>(advantage) * kHungriness);;
     }
 }  // namespace evaluation

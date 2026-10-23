@@ -6,12 +6,14 @@
 
 enum class Phase : uint8_t { kMg, kEg };
 
+constexpr Score kHungriness = 25; // boost for aggressiveness on g2.
+
+
 constexpr Score kTempoBonus = 10;
 
 constexpr Score kBishopPairBonus = 30;
 constexpr Score kKnightPairPenalty = -8;
 constexpr Score kRookPairPenalty = -20;
-constexpr Score kTradeDownBonus = 10;
 constexpr Score kNoPawnsPenalty = -30;
 
 constexpr int kStartNonPawnMaterial = 6200;

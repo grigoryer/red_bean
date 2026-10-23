@@ -45,32 +45,32 @@ public:
 
     explicit Board(const std::string& fen_string);
 
-    [[nodiscard]] Bitboard GetPieceBB(const Piece piece) const
+    [[nodiscard]] Bitboard GetPieceBB(const Piece piece) const noexcept
     {
         return piece_bb_[(static_cast<size_t>(piece))];
     }
 
-    [[nodiscard]] Bitboard GetColorBB(const Color color) const
+    [[nodiscard]] Bitboard GetColorBB(const Color color) const noexcept
     {
         return color_bb_[(static_cast<size_t>(color))];
     }
 
-    [[nodiscard]] Bitboard GetColoredPieceBB(const Color color, const Piece piece) const
-    {
+    [[nodiscard]] Bitboard GetColoredPieceBB(const Color color, const Piece piece) const noexcept
+    { 
         return GetColorBB(color) & GetPieceBB(piece);
     }
 
-    [[nodiscard]] Piece GetPieceOnSquare(const Square sqr) const
+    [[nodiscard]] Piece GetPieceOnSquare(const Square sqr) const noexcept
     {
         return piece_list_[(ToIndex(sqr))];
     }
 
-    [[nodiscard]] bool IsCheck() const
+    [[nodiscard]] bool IsCheck() const noexcept
     {
         return (status_history_[status_count_].checking_squares_ != 0 || status_history_[status_count_].leaper_checking_squares_ != 0);
     }
 
-    void MovePieceBB(const Piece piece, const Square from_sqr, const Square to_sqr, const Color color)
+    void MovePieceBB(const Piece piece, const Square from_sqr, const Square to_sqr, const Color color) noexcept
     {
         Bitboard mask = ToBitboard(from_sqr) | ToBitboard(to_sqr);
         piece_bb_[static_cast<size_t>(piece)] ^= mask;
@@ -78,50 +78,50 @@ public:
         color_bb_[static_cast<size_t>(Color::kAll)] ^= mask;
     }
 
-    void SetPieceBB(const Piece piece, const Square sqr)
+    void SetPieceBB(const Piece piece, const Square sqr) noexcept
     {
         SetBit(piece_bb_[(static_cast<size_t>(piece))], sqr);
     }
 
-    void SetColorBB(const Color color, const Square sqr)
+    void SetColorBB(const Color color, const Square sqr) noexcept
     {
         SetBit(color_bb_[static_cast<size_t>(color)], sqr);
     }
 
     // Remove item
-    void RemovePieceBB(const Piece piece, const Square sqr)
+    void RemovePieceBB(const Piece piece, const Square sqr) noexcept
     {
         PopBit(piece_bb_[static_cast<size_t>(piece)], sqr);
     }
 
-    void RemoveColorBB(const Color color, const Square sqr)
+    void RemoveColorBB(const Color color, const Square sqr) noexcept
     {
         PopBit(color_bb_[static_cast<size_t>(color)], sqr);
     }
 
     // can be used for removing since piece::kNone is a piece
-    void SetPieceOnSquare(const Piece piece, const Square sqr)
+    void SetPieceOnSquare(const Piece piece, const Square sqr) noexcept
     {
         piece_list_[ToIndex(sqr)] = piece;
     }
 
-    [[nodiscard]] Status& GetCurStatus()
+    [[nodiscard]] Status& GetCurStatus() noexcept
     {
         return status_history_[status_count_];
     }
 
-    [[nodiscard]] Status& GetNextStatus()
+    [[nodiscard]] Status& GetNextStatus() noexcept
     {
         return status_history_[status_count_];
     }
 
-    [[nodiscard]] Status& CreateNewStatus()
+    [[nodiscard]] Status& CreateNewStatus() noexcept
     {
         status_history_[status_count_ + 1] = status_history_[status_count_];
         return status_history_[++status_count_];
     }
 
-    void PopStatus()
+    void PopStatus() noexcept
     {
         --status_count_;
     }
