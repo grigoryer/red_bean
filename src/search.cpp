@@ -73,13 +73,13 @@ void Search::AgeHistory()
 }
 
 // Capture Moves are given a score with MVV_LVA in Generation, this handles other cases.
-void Search::BoostMoves(Board& board, MoveList& current_moves, uint8_t ply)
+void Search::BoostMoves(Board& board, MoveList& current_moves, uint8_t ply, size_t start_idx)
 {
     Color ally_color = board.GetCurStatus().cur_color_;
     const ContRow* cont1 = ContHistRow(ply, 1);
     const ContRow* cont2 = ContHistRow(ply, 2);
 
-    for (size_t i{}; i < current_moves.move_count; ++i)
+    for (size_t i{start_idx}; i < current_moves.move_count; ++i)
     {
         auto& move = current_moves.list[i];
         
@@ -198,13 +198,16 @@ void PickNextMove(MoveList& current_moves, size_t cur_index)
 void Search::CountNode()
 {
     nodes_searched++;
-    if (use_node_limit_ && ++total_nodes_ >= node_limit_) { stop_flag_ = true; }
+    if (node_limit_ != 0 && nodes_searched >= node_limit_) { stop_flag_ = true; }
 }
 
 Score Search::QuesSearch(Board& board, Score alpha, Score beta, uint8_t depth, uint8_t ply)
 {
-    // check for draw 50 moves or 3 fold and return 0.
+    if (stop_flag_) { return 0; }
     CountNode();
+    if (stop_flag_) { return 0; }
+
+    // check for draw 50 moves or 3 fold and return 0.
     if (board.IsDraw()) { return kDrawScore; }
 
     between::SetCheckersAndBlockers(board, board.GetCurStatus());
@@ -224,7 +227,7 @@ Score Search::QuesSearch(Board& board, Score alpha, Score beta, uint8_t depth, u
         if (standing_pat >= beta || depth == 0 || stop_flag_) { return standing_pat; }
         
         // Delta pruning check the captured piece and if it is not worth it () skip. Turn of in end game.
-        if (status.phase_num > 14)
+        if (status.phase_num >14)
         {
             Score big_delta = kPieceValues[static_cast<size_t>(Piece::kQueen)];
             
@@ -269,6 +272,8 @@ Score Search::QuesSearch(Board& board, Score alpha, Score beta, uint8_t depth, u
         moving::MakeMove(board, move);
         Score score = -QuesSearch(board, -beta, -alpha, depth - 1, ply + 1);
         moving::UndoMove(board, move);
+
+        if (stop_flag_) { return 0; }
 
         if (score >= beta)
         {
@@ -325,15 +330,20 @@ void Search::UpdateKillers(Board& board, ExtMove move, uint8_t depth, uint8_t pl
 // So greater score will be better no matter color.
 Score Search::NegaMax(Board& board, Score alpha, Score beta, uint8_t depth, uint8_t ply, bool nmp_flag) // NOLINT
 {   
+    if (stop_flag_) { return 0; }
+
     const size_t eval_s_i = ply + kEvalStackOffset;
     pv_length_[ply] = 0;
     prev_evals_[eval_s_i] = kNegInf;
+
+    // Quiescence counts this node when the main search hands it over.
+    if (depth == 0 || ply >= (kMaxPly - kQuesDepth - 1)) { return QuesSearch(board, alpha, beta, kQuesDepth, ply); }
+
     CountNode();
+    if (stop_flag_) { return 0; }
 
     // check for 50 move rule and 3 fold repitition
     if (ply > 0 && board.IsDraw()) { return kDrawScore; }
-    
-    if (depth == 0|| ply >= (kMaxPly - kQuesDepth - 1)) { return QuesSearch(board, alpha, beta, kQuesDepth, ply); } // check extension, currently no guard later add a more mechanical guard for stopping depth blowups.
 
     Score best_score = kNegInf;
     bool best_score_set = false;
@@ -450,8 +460,10 @@ Score Search::NegaMax(Board& board, Score alpha, Score beta, uint8_t depth, uint
     if (stop_flag_) { return 0; }
 
     MoveList possible_moves;
+    // Staged move generation
+    // Generate the captures first.
     generation::legal::GenerateMoves<GenType::kAll>(board, possible_moves); 
-    BoostMoves(board, possible_moves, ply);
+    BoostMoves(board, possible_moves, ply, 0);
 
     // After getting the score we can add this position to Transposition table.
     size_t legal_move_count{};
@@ -695,8 +707,7 @@ std::pair<ExtMove, Score> Search::NegaMaxWrapper(Board& board, int depth, Score 
 ExtMove Search::FindBestMove(Board& board, int64_t soft_ms, size_t depth, size_t start_depth, size_t id_, uint64_t node_limit)
 {
     node_limit_ = node_limit;
-    use_node_limit_ = node_limit > 0;
-    total_nodes_ = 0;
+    nodes_searched = 0;
 
     Score alpha = kNegInf;
     Score beta = kPosInf;
@@ -717,7 +728,6 @@ ExtMove Search::FindBestMove(Board& board, int64_t soft_ms, size_t depth, size_t
     {
         auto iter_start = std::chrono::high_resolution_clock::now();
         Score delta = 25; // 1/4 of the pawn worth
-        nodes_searched = 0;
         std::pair<ExtMove, Score> move_score_pair;
 
         while (!stop_flag_) // aspiration window, start at previous found score. If the score is outside the bounds research else move up.
@@ -749,8 +759,8 @@ ExtMove Search::FindBestMove(Board& board, int64_t soft_ms, size_t depth, size_t
 
         // Test if we can run another iteration
         auto now = std::chrono::high_resolution_clock::now();
-        int64_t elapsed = (now - search_start).count() / 1000000;
-        int64_t iter_time = (now - iter_start).count() / 1000000;
+        int64_t elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - search_start).count();
+        int64_t iter_time = std::chrono::duration_cast<std::chrono::milliseconds>(now - iter_start).count();
 
         if (!stop_flag_)
         {
@@ -762,7 +772,7 @@ ExtMove Search::FindBestMove(Board& board, int64_t soft_ms, size_t depth, size_t
                 << "info depth " << i 
                 << " score cp " << move_score_pair.second
                 << " nodes " << nodes_searched
-                << " nps " << ((elapsed > 0) ? (static_cast<int64_t>(nodes_searched) * 1000 / elapsed) : 0)
+                << " nps " << ((elapsed > 0) ? (nodes_searched * 1000 / static_cast<uint64_t>(elapsed)) : 0)
                 << " time " << elapsed
                 << " pv";
     
@@ -789,6 +799,8 @@ ExtMove Search::FindBestMove(Board& board, int64_t soft_ms, size_t depth, size_t
 
 void Search::ResetSearch()
 {
+    nodes_searched = 0;
+    node_limit_ = 0;
     history_heuristic_ = {};
     cont_history_ = {};
     killers_ = {};

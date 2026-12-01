@@ -1,9 +1,9 @@
 #pragma once
 
+#include "eval_constants.hpp"
 #include "global.hpp"
 #include <array>
 #include <cstddef>
-#include <array>
 #include "nnue.hpp"
 
 
@@ -14,11 +14,11 @@ public:
     Bitboard checking_squares_{};
     Bitboard leaper_checking_squares_{};
     
-    Bitboard hash_{};
-    int8_t phase_num{};
-
+    Hash hash_{};
+    
     uint16_t full_move_{};
     uint8_t half_move_{};    
+    int8_t phase_num{};
     
     Piece captured_piece_{Piece::kNone};
     Square enpassant_{Square::kNoSquare};
@@ -39,10 +39,8 @@ private:
     
 public:
     AccumulatorPair acc{};
-    
 
     Board();
-
     explicit Board(const std::string& fen_string);
 
     [[nodiscard]] Bitboard GetPieceBB(const Piece piece) const noexcept
@@ -110,14 +108,18 @@ public:
         return status_history_[status_count_];
     }
 
-    [[nodiscard]] Status& GetNextStatus() noexcept
-    {
-        return status_history_[status_count_];
-    }
-
     [[nodiscard]] Status& CreateNewStatus() noexcept
     {
-        status_history_[status_count_ + 1] = status_history_[status_count_];
+        // skip copy of the checking/blocking
+        status_history_[status_count_ + 1].hash_ = status_history_[status_count_].hash_;
+        status_history_[status_count_ + 1].full_move_ = status_history_[status_count_].full_move_;
+        status_history_[status_count_ + 1].half_move_ = status_history_[status_count_].half_move_;
+        status_history_[status_count_ + 1].phase_num = status_history_[status_count_].phase_num;
+        status_history_[status_count_ + 1].captured_piece_ = status_history_[status_count_].captured_piece_;
+        status_history_[status_count_ + 1].enpassant_ = status_history_[status_count_].enpassant_;
+        status_history_[status_count_ + 1].castling_ = status_history_[status_count_].castling_;
+        status_history_[status_count_ + 1].cur_color_ = status_history_[status_count_].cur_color_;
+
         return status_history_[++status_count_];
     }
 

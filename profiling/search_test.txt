@@ -13,8 +13,11 @@ Test 2. Search depth 15
 
 1. Baseline 1 thread 1024 g1 NNUE, 
 
-    1. info depth 11 time 475 
-    2. time 5289
+    1. info depth 11 time 429 
+    2. time 5244
 
 
-2. Staged Move Generation
+2. Vectorization to nnue
+    
+    1. info depth 12 nodes 908841 time 785
+    2.

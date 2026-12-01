@@ -22,5 +22,4 @@ void InitAccumulator(Accumulator* accumulator, Board& board, Color stm)
         Add(accumulator, PieceToIndex(piece, static_cast<Square>(sqr), color, stm));
     }
 }
-
 }
