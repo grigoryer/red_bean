@@ -1,42 +1,81 @@
 # Red Bean
-
-**[Play Red Bean on Lichess](https://lichess.org/@/RedBeanTree)**
-
-Challenge `RedBeanTree` when it’s online or browse its past games. Red Bean is a C++17 chess engine that uses iterative-deepening alpha-beta search and a quantized neural network to evaluate positions. It speaks the Universal Chess Interface (UCI).
-
-## Move-making and NNUE
-
-Search reuses a single board within each worker. It makes a candidate move, searches the resulting position, then undoes the move before trying the next candidate. The board stores both bitboards for move generation and a piece array for direct square lookups. Making a move updates both representations and the Zobrist position hash. Undo reverses the piece changes and restores the previous hash, castling rights, en passant square, and clocks from a stack. [Search loop](src/search.cpp#L464) · [Make and undo](src/move_making.cpp#L109)
-
-The NNUE evaluator uses 768 piece-square inputs, 1,024 hidden units, and a single output score. The board maintains one first-layer accumulator for each side’s perspective. When a piece moves, the engine subtracts the weights for its old square and adds the weights for its new square in both accumulators. Castling, en passant, and promotions each update the features they affect. Undo reverses those updates so the next search branch starts with the original evaluation state. [NNUE implementation](src/nnue.hpp) · [Accumulator initialization](src/nnue.cpp)
-
-For move-generation checks, the perft harness compares the number of legal move sequences at fixed depths against reference totals for six positions. It can also report counts by first move to help locate a mismatch. [Perft harness](src/perft.hpp)
-
-## Benchmark results
-
-These experiments were logged on earlier revisions of the engine.
-
-- **Playing strength after introducing NNUE.** The NNUE version scored **60.3% over 462 games** against an earlier Red Bean build, with 225 wins, 107 draws, and 130 losses. The match used six search threads, a 128 MB transposition table, and a 10-second base time with a 0.5-second increment. [Match log](https://github.com/grigoryer/CoffeeChessEngine/blob/91b30a1e99818eabab69a7085f8487e5448cd806/profiling/sprt_testing.txt#L338-L347)
-- **Transposition-table size.** In a fixed-depth run on the Kiwipete position, increasing the table from 2²⁰ to 2²⁴ buckets raised its hit rate from **4.81% to 4.94%**. Each bucket held four entries. The larger table searched slightly fewer nodes, and elapsed time rose from **36.49 s to 40.04 s**. [Benchmark log](https://github.com/grigoryer/CoffeeChessEngine/blob/91b30a1e99818eabab69a7085f8487e5448cd806/profiling/ttable_performance.txt#L74-L119) · [Table implementation](src/tt.cpp)
-
-## Build and run locally
-
-Build with CMake 4.1 or later and Clang. The current NNUE implementation uses ARM NEON intrinsics and targets ARM64.
-
+ 
+**[Play RedBeanTree on Lichess](https://lichess.org/@/RedBeanTree)** (reached 2,503 Rapid on October 22, 2026)
+ 
+A C++17 UCI chess engine with a multithreaded alpha-beta search and an NNUE evaluation. It currently requires an ARM64 CPU, because the network code uses NEON.
+ 
+## Features
+ 
+**Board**
+- Bitboards with magic lookup for sliding pieces
+- Zobrist hashing and repetition detection
+ 
+**Search**
+- Iterative deepening, aspiration windows, principal variation search, quiescence
+- Null move, reverse futility, futility, late move and delta pruning
+- Late move reductions and check extensions
+- Move ordering by hash move, MVV-LVA, static exchange evaluation, killers, history and continuation history
+- Lazy SMP with a lockless shared transposition table and move voting
+ 
+**Evaluation**
+- 768 → 1024 → 1 quantized network, one accumulator per side
+- Incremental updates and NEON inference
+ 
+## Build
+ 
+Needs CMake 4.1 or later and Clang.
+ 
 ```sh
 cmake -S . -B build -DCMAKE_CXX_COMPILER=clang++
 cmake --build build
 ```
-
-Launch `./build/red_bean` in a terminal or select `build/red_bean` as the engine executable in your chess GUI. In the terminal, enter these commands one per line.
-
+ 
+Run `./build/red_bean` in a terminal, or add it to a chess GUI. A quick check:
+ 
 ```text
 uci
 isready
 position startpos
 go depth 4
 ```
-
-Wait for `bestmove`, then enter `quit` to exit.
-
-The build includes the weights from `src/nnue_weights.cpp`. To replace them, put a little-endian 768 → 1024 → 1 network in `net.bin`, run `python3 scripts/embed_nnue.py`, and rebuild. [Weight conversion script](scripts/embed_nnue.py)
+ 
+Wait for `bestmove`, then enter `quit`. `Hash` and `Threads` can be changed with `setoption`.
+ 
+### NNUE weights
+ 
+The weights are compiled in from `src/nnue_weights.cpp`, so building and running need neither `net.bin` nor Python. To use your own network, replace `net.bin`, regenerate the source file and rebuild:
+ 
+```sh
+python3 scripts/embed_nnue.py
+cmake --build build
+```
+ 
+`net.bin` must be a little-endian 768 → 1024 → 1 network, stored in this order:
+ 
+1. 768 × 1024 `int16` input weights
+2. 1024 `int16` accumulator biases
+3. 1024 `int16` output weights
+4. One `int32` output bias
+ 
+Commit the regenerated `src/nnue_weights.cpp` with any network update.
+ 
+## Testing
+ 
+Changes are tested with SPRT matches against the previous build. Results below are from earlier revisions, mostly at 10s + 0.1s. The [full log](https://github.com/grigoryer/red_bean/blob/91b30a1/profiling/sprt_testing.txt) includes failed and inconclusive runs.
+ 
+| Change | Elo gain |
+|---|---|
+| NNUE over handcrafted evaluation (10s + 0.5s, 6 threads) | +72.5 ± 27.2 |
+| Late move reductions | +113.2 ± 30.4 |
+| Reverse futility pruning | +88.2 ± 28.1 |
+| Lazy SMP, 3 threads over 1 | +85.8 ± 27.9 |
+| Null move pruning | +47.0 ± 20.7 |
+| Static exchange evaluation | +44.0 ± 20.2 |
+| Futility pruning | +39.7 ± 19.0 |
+| Late move pruning | +36.5 ± 18.4 |
+| Lazy SMP, 6 threads over 3 | +36.0 ± 17.1 |
+ 
+Move generation is checked with [perft](src/perft.hpp) against reference totals for six positions.
+ 
+A separate [transposition table experiment](https://github.com/grigoryer/red_bean/blob/91b30a1/profiling/ttable_performance.txt) found that 16 times more buckets raised the hit rate only from 4.81% to 4.94%, while the run slowed from 36.49 s to 40.04 s.
+ 
